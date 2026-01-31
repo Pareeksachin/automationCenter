@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getToken } from "./useRecoBeeAuth";
+import { fetchBoxOfficePreview } from "./api/boxoffice";
 
 
 import {
@@ -14,6 +15,9 @@ import {
   fetchMovieBuzzPreview,
   confirmMovieBuzz,
 } from "./api/movieBuzz";
+
+
+
 
 import { logout } from "./useRecoBeeAuth";
 
@@ -34,12 +38,13 @@ const automations = [
     status: "Not Started",
     time: "-",
   },
-  {
-    title: "Twitter day 1 collection",
-    platform: "Twitter",
-    status: "Not Started",
-    time: "-",
-  },
+{
+  id: "BOX_OFFICE_BUZZ",
+  title: "Twitter day 1 collection",
+  platform: "Twitter",
+  status: "Not Started",
+  time: "-"
+},
   {
     id: "MOVIE_BUZZ",
     title: "Movie buzz / insights",
@@ -376,55 +381,90 @@ export default function AutomationCenter() {
                   : "-"}
               </div>
 
-              {/* ACTION */}
-              <div className="text-right">
-                <button
-                  disabled={
-                   ( (item.id === "MOVIE_BUZZ" || item.id === "CUSTOM_TWEET") && !selectedMovie)
+          {/* ACTION */}
+          <div className="text-right">
+            <button
+              disabled={
+                (
+                  (item.id === "MOVIE_BUZZ" ||
+                  item.id === "CUSTOM_TWEET" ||
+                  item.id === "BOX_OFFICE_BUZZ") &&
+                  !selectedMovie
+                )
+              }
+              onClick={async () => {
+
+                /* ========= CUSTOM TWEET (POST NOW) ========= */
+                if (item.id === "CUSTOM_TWEET") {
+                  setTweetDraft("");
+                  setModalMode("POST_NOW");
+                  setShowModal(true);
+                  return;
+                }
+
+                /* ========= MOVIE BUZZ (GENERATE + SCHEDULE) ========= */
+                if (item.id === "MOVIE_BUZZ") {
+                  try {
+                    setAutomationList(prev =>
+                      prev.map(a =>
+                        a.id === "MOVIE_BUZZ"
+                          ? { ...a, status: "In progress" }
+                          : a
+                      )
+                    );
+
+                    const data = await fetchMovieBuzzPreview(
+                      selectedMovie.id
+                    );
+
+                    setTweetDraft(data.tweet);
+                    setScheduleTime("");
+                    setModalMode("MOVIE_BUZZ");
+                    setShowModal(true);
+                    return;
+
+                  } catch (err) {
+                    console.error(err);
+                    alert("Failed to load preview");
+                    return;
                   }
-                  onClick={async () => {
+                }
 
-                    /* ========= CUSTOM TWEET (POST NOW) ========= */
-                    if (item.id === "CUSTOM_TWEET") {
-                      setTweetDraft("");
-                      //setScheduleTime("");
-                      setModalMode("POST_NOW");   // important
-                      setShowModal(true);
-                      return;
-                    }
+                /* ========= BOX OFFICE BUZZ (GENERATE + SCHEDULE) ========= */
+                if (item.id === "BOX_OFFICE_BUZZ") {
+                  try {
+                    setAutomationList(prev =>
+                      prev.map(a =>
+                        a.id === "BOX_OFFICE_BUZZ"
+                          ? { ...a, status: "In progress" }
+                          : a
+                      )
+                    );
 
-                    /* ========= MOVIE BUZZ (GENERATE + SCHEDULE) ========= */
-                    if (item.id === "MOVIE_BUZZ") {
-                      try {
-                        setAutomationList(prev =>
-                          prev.map(a =>
-                            a.id === "MOVIE_BUZZ"
-                              ? { ...a, status: "In progress" }
-                              : a
-                          )
-                        );
+                    const data = await fetchBoxOfficePreview(
+                      selectedMovie.id
+                    );
 
-                        const data = await fetchMovieBuzzPreview(
-                          selectedMovie.id
-                        );
+                    setTweetDraft(data.tweet);
+                    setScheduleTime("");
+                    setModalMode("BOX_OFFICE");
+                    setShowModal(true);
+                    return;
 
-                        setTweetDraft(data.tweet);
-                        setScheduleTime("");
-                        setModalMode("SCHEDULE");   // important
-                        setShowModal(true);
+                  } catch (err) {
+                    console.error(err);
+                    alert("Failed to load box office preview");
+                    return;
+                  }
+                }
 
-                      } catch (err) {
-                        console.error(err);
-                        alert("Failed to load preview");
-                      }
-                    }
+              }}
+              className="bg-white text-black px-6 py-2 rounded-full disabled:opacity-40"
+            >
+              {item.id === "CUSTOM_TWEET" ? "Compose" : "Generate"}
+            </button>
+          </div>
 
-                  }}
-                  className="bg-white text-black px-6 py-2 rounded-full disabled:opacity-40"
-                >
-                  {item.id === "CUSTOM_TWEET" ? "Compose" : "Generate"}
-                </button>
-              </div>
             </div>
           ))}
         </div>
@@ -436,12 +476,16 @@ export default function AutomationCenter() {
   <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
     <div className="bg-neutral-900 w-[520px] rounded-xl border border-white/20 p-6 space-y-4">
 
+      {/* TITLE */}
       <h2 className="text-lg font-semibold">
         {modalMode === "POST_NOW"
           ? "Write Tweet"
-          : "Tweet Preview"}
+          : modalMode === "BOX_OFFICE"
+            ? "Box Office Tweet Preview"
+            : "Tweet Preview"}
       </h2>
 
+      {/* TEXTAREA */}
       <textarea
         value={tweetDraft}
         onChange={(e) => setTweetDraft(e.target.value)}
@@ -450,8 +494,8 @@ export default function AutomationCenter() {
         placeholder="Write your tweet here..."
       />
 
-      {/* ONLY SHOW DATETIME FOR SCHEDULE MODE */}
-      {modalMode === "SCHEDULE" && (
+      {/* DATETIME PICKER */}
+      {(modalMode === "MOVIE_BUZZ" || modalMode === "BOX_OFFICE") && (
         <input
           type="datetime-local"
           value={scheduleTime}
@@ -462,6 +506,7 @@ export default function AutomationCenter() {
 
       <div className="flex justify-end gap-3">
 
+        {/* CANCEL */}
         <button
           onClick={() => setShowModal(false)}
           className="border border-white/30 px-4 py-2 rounded"
@@ -509,7 +554,7 @@ export default function AutomationCenter() {
         )}
 
         {/* SCHEDULE */}
-        {modalMode === "SCHEDULE" && (
+        {(modalMode === "MOVIE_BUZZ" || modalMode === "BOX_OFFICE") && (
           <button
             onClick={async () => {
               try {
@@ -519,7 +564,13 @@ export default function AutomationCenter() {
                 }
 
                 await confirmMovieBuzz({
+                  type:
+                    modalMode === "BOX_OFFICE"
+                      ? "BOX_OFFICE_BUZZ"
+                      : "MOVIE_BUZZ",
+
                   movieId: selectedMovie.id,
+                  movieTitle: selectedMovie.title,
                   tweet: tweetDraft,
                   scheduledAt: scheduleTime,
                 });
@@ -558,6 +609,7 @@ export default function AutomationCenter() {
     </div>
   </div>
 )}
+
 
 
 
